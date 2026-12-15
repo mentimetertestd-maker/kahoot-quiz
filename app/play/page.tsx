@@ -2,8 +2,7 @@
 
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, Gamepad2 } from 'lucide-react';
+import { Gamepad2 } from 'lucide-react';
 
 function PlayJoinContent() {
   const router = useRouter();
@@ -34,11 +33,13 @@ function PlayJoinContent() {
 
   return (
     <div className="min-h-screen bg-[#46178F] text-white flex flex-col">
-      <header className="p-4">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-white/80 hover:text-white">
-          <ArrowLeft className="h-4 w-4" />
-          홈으로
-        </Link>
+      <header className="p-5 flex items-center justify-center">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#46178F] font-black text-lg shadow">
+            K!
+          </div>
+          <span className="text-lg font-extrabold tracking-tight">Kahoot! Live</span>
+        </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 pb-16">

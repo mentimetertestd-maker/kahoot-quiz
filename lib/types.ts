@@ -27,6 +27,7 @@ export type GameStatus = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'fini
 export interface Participant {
   id: string;
   nickname: string;
+  avatar?: string;
   score: number;
   lastPoints?: number;
   lastCorrect?: boolean;
@@ -45,6 +46,7 @@ export interface AnswerSubmission {
 export type RealtimeEvent =
   | { type: 'GAME_STATE'; payload: GameStatePayload }
   | { type: 'PLAYER_JOIN'; payload: { participant: Participant } }
+  | { type: 'PLAYER_AVATAR'; payload: { participantId: string; avatar: string } }
   | { type: 'PLAYER_KICK'; payload: { participantId: string } }
   | { type: 'SUBMIT_ANSWER'; payload: AnswerSubmission }
   | { type: 'REQUEST_SYNC'; payload: { participantId: string } };

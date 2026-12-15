@@ -22,6 +22,8 @@ import {
   X,
   HelpCircle,
 } from 'lucide-react';
+import { AdminGuard } from '@/components/AdminGuard';
+import { AnimalAvatar } from '@/components/AnimalAvatar';
 import { fetchQuizById, fetchQuizzes } from '@/lib/supabase';
 import { createQuizChannel, QuizRealtimeClient } from '@/lib/realtime';
 import { calculateScore } from '@/lib/scoring';
@@ -56,7 +58,8 @@ function HostGameContent() {
   const [mode, setMode] = useState<'supabase' | 'local'>('local');
   const [locked, setLocked] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [volume, setVolume] = useState(0.5);
+  const [volume, setVolume] = useState(0.65);
+  const [audioBlocked, setAudioBlocked] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const channelRef = useRef<QuizRealtimeClient | null>(null);
@@ -206,6 +209,11 @@ function HostGameContent() {
           soundEngine.playSfx('playerJoin');
           return [...prev, { ...incoming, streak: 0 }];
         });
+      } else if (evt.type === 'PLAYER_AVATAR') {
+        const { participantId, avatar } = evt.payload;
+        setParticipants((prev) =>
+          prev.map((p) => (p.id === participantId ? { ...p, avatar } : p))
+        );
       } else if (evt.type === 'REQUEST_SYNC') {
         broadcastState(buildPayload());
       } else if (evt.type === 'SUBMIT_ANSWER') {
@@ -227,7 +235,12 @@ function HostGameContent() {
       }
     });
 
+    const unsubAudio = soundEngine.onStateChange((suspended) => {
+      setAudioBlocked(suspended);
+    });
+
     return () => {
+      unsubAudio();
       unsubEvent();
       ch.close();
       soundEngine.stopBgm();
@@ -349,7 +362,7 @@ function HostGameContent() {
     <div className="min-h-screen bg-[#46178F] text-white flex flex-col">
       <header className="border-b border-white/15 bg-black/20 px-4 py-3">
         <div className="mx-auto flex max-w-5xl items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-bold text-white/80 hover:text-white">
+          <Link href="/admin" className="inline-flex items-center gap-1.5 text-sm font-bold text-white/80 hover:text-white">
             <ArrowLeft className="h-4 w-4" />
             나가기
           </Link>
@@ -387,6 +400,22 @@ function HostGameContent() {
       </header>
 
       <main className="mx-auto flex-1 w-full max-w-5xl px-4 py-8 flex flex-col">
+        {audioBlocked && !muted && (status === 'lobby' || status === 'question') && (
+          <div className="mb-4 flex items-center justify-between rounded-2xl bg-amber-400 text-slate-900 px-5 py-3 shadow-lg">
+            <span className="text-sm font-extrabold">
+              브라우저 자동재생 제한으로 BGM이 일시정지 상태입니다.
+            </span>
+            <button
+              onClick={() => {
+                soundEngine.resume();
+                soundEngine.startBgm(status === 'lobby' ? 'lobby' : 'quiz', timeLeft <= 5 && timeLeft > 0);
+              }}
+              className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-black text-white hover:bg-slate-800 cursor-pointer"
+            >
+              🔊 BGM 켜기
+            </button>
+          </div>
+        )}
         {status === 'lobby' && (
           <div className="flex-1 flex flex-col items-center justify-center text-center" onClick={() => soundEngine.resume()}>
             <div className="rounded-3xl bg-white text-slate-900 p-6 sm:px-10 sm:py-7 shadow-2xl mb-8 flex flex-col sm:flex-row items-center gap-6">
@@ -430,8 +459,9 @@ function HostGameContent() {
                 participants.map((p) => (
                   <span
                     key={p.id}
-                    className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-extrabold backdrop-blur"
+                    className="inline-flex items-center gap-2 rounded-xl bg-white/15 pl-2 pr-3 py-1.5 text-sm font-extrabold backdrop-blur"
                   >
+                    <AnimalAvatar id={p.avatar} size={28} />
                     {p.nickname}
                     <button
                       onClick={() => handleKickParticipant(p.id)}
@@ -605,6 +635,7 @@ function HostGameContent() {
               <div className="flex items-end justify-center gap-4 my-2">
                 {sortedLeaderboard[1] && (
                   <div className="flex flex-col items-center">
+                    <AnimalAvatar id={sortedLeaderboard[1].avatar} size={44} className="mb-1 ring-2 ring-white/50" />
                     <span className="text-sm font-extrabold mb-1">{sortedLeaderboard[1].nickname}</span>
                     <div className="w-24 h-24 rounded-t-2xl bg-slate-300 text-slate-900 flex flex-col items-center justify-center font-black shadow-lg">
                       <span className="text-xl">🥈 2위</span>
@@ -614,6 +645,7 @@ function HostGameContent() {
                 )}
                 {sortedLeaderboard[0] && (
                   <div className="flex flex-col items-center">
+                    <AnimalAvatar id={sortedLeaderboard[0].avatar} size={56} className="mb-1 ring-4 ring-yellow-300" />
                     <span className="text-base font-black text-yellow-300 mb-1">{sortedLeaderboard[0].nickname}</span>
                     <div className="w-28 h-32 rounded-t-2xl bg-yellow-400 text-slate-900 flex flex-col items-center justify-center font-black shadow-xl">
                       <span className="text-2xl">🥇 1위</span>
@@ -623,6 +655,7 @@ function HostGameContent() {
                 )}
                 {sortedLeaderboard[2] && (
                   <div className="flex flex-col items-center">
+                    <AnimalAvatar id={sortedLeaderboard[2].avatar} size={40} className="mb-1 ring-2 ring-white/50" />
                     <span className="text-sm font-extrabold mb-1">{sortedLeaderboard[2].nickname}</span>
                     <div className="w-24 h-16 rounded-t-2xl bg-amber-700 text-white flex flex-col items-center justify-center font-black shadow-lg">
                       <span className="text-lg">🥉 3위</span>
@@ -643,6 +676,7 @@ function HostGameContent() {
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#46178F] text-sm font-black text-white">
                       {idx + 1}
                     </span>
+                    <AnimalAvatar id={p.avatar} size={32} />
                     <span className="font-extrabold">{p.nickname}</span>
                   </div>
                   <span className="text-lg font-black text-[#46178F]">{p.score.toLocaleString()}점</span>
@@ -660,10 +694,10 @@ function HostGameContent() {
               </button>
             ) : (
               <Link
-                href="/"
+                href="/admin"
                 className="inline-flex items-center gap-2 rounded-2xl bg-white px-8 py-4 text-base font-black text-[#46178F] shadow-xl hover:bg-white/90 transition"
               >
-                홈으로 돌아가기
+                관리자 홈으로 돌아가기
               </Link>
             )}
           </div>
@@ -675,14 +709,16 @@ function HostGameContent() {
 
 export default function HostPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#46178F] text-white flex items-center justify-center font-bold">
-          로딩 중...
-        </div>
-      }
-    >
-      <HostGameContent />
-    </Suspense>
+    <AdminGuard>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#46178F] text-white flex items-center justify-center font-bold">
+            로딩 중...
+          </div>
+        }
+      >
+        <HostGameContent />
+      </Suspense>
+    </AdminGuard>
   );
 }

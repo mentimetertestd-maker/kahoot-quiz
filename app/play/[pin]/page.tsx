@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, XCircle, Clock, Trophy, Loader2, Flame } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Trophy, Loader2, Flame, Dices } from 'lucide-react';
+import { AnimalAvatar, getAnimalMeta, getRandomAnimalId } from '@/components/AnimalAvatar';
 import { createQuizChannel, QuizRealtimeClient } from '@/lib/realtime';
 import { soundEngine } from '@/lib/soundEngine';
 import { GameStatePayload } from '@/lib/types';
@@ -36,6 +37,15 @@ function PlayerGameContent() {
     return created;
   }, [pin]);
 
+  const [avatar, setAvatar] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'rabbit';
+    const key = `kahoot_avatar_${pin}`;
+    const existing = window.sessionStorage.getItem(key);
+    if (existing) return existing;
+    const picked = getRandomAnimalId();
+    window.sessionStorage.setItem(key, picked);
+    return picked;
+  });
   const [gameState, setGameState] = useState<GameStatePayload | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [textInput, setTextInput] = useState('');
@@ -78,7 +88,7 @@ function PlayerGameContent() {
     ch.send({
       type: 'PLAYER_JOIN',
       payload: {
-        participant: { id: participantId, nickname, score: 0 },
+        participant: { id: participantId, nickname, avatar, score: 0 },
       },
     });
     ch.send({
@@ -152,6 +162,18 @@ function PlayerGameContent() {
     });
   };
 
+  const handleRerollAvatar = () => {
+    const next = getRandomAnimalId(avatar);
+    setAvatar(next);
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(`kahoot_avatar_${pin}`, next);
+    }
+    channelRef.current?.send({
+      type: 'PLAYER_AVATAR',
+      payload: { participantId, avatar: next },
+    });
+  };
+
   const myRankIdx =
     gameState?.leaderboard.findIndex((p) => p.id === participantId) ?? -1;
   const myEntry = myRankIdx >= 0 ? gameState?.leaderboard[myRankIdx] : undefined;
@@ -160,7 +182,10 @@ function PlayerGameContent() {
     <div className="min-h-screen bg-[#46178F] text-white flex flex-col">
       <header className="flex items-center justify-between bg-black/25 px-4 py-3 text-sm font-bold">
         <span>PIN: {pin}</span>
-        <span className="rounded-full bg-white/15 px-3 py-1">{nickname}</span>
+        <span className="inline-flex items-center gap-2 rounded-full bg-white/15 pl-1.5 pr-3 py-1">
+          <AnimalAvatar id={avatar} size={24} />
+          {nickname}
+        </span>
       </header>
 
       <main className="flex-1 flex flex-col p-4">
@@ -177,11 +202,22 @@ function PlayerGameContent() {
           <>
         {(!gameState || gameState.status === 'lobby') && (
           <div className="flex-1 flex flex-col items-center justify-center text-center gap-4">
-            <Loader2 className="h-12 w-12 animate-spin text-yellow-300" />
-            <h1 className="text-2xl font-black">입장 완료!</h1>
+            <AnimalAvatar id={avatar} size={96} className="ring-4 ring-white/30" />
+            <div>
+              <p className="text-xs font-bold text-yellow-300">{getAnimalMeta(avatar).name}</p>
+              <h1 className="text-2xl font-black mt-0.5">입장 완료!</h1>
+            </div>
             <p className="text-sm text-white/80">
               진행자가 퀴즈를 시작할 때까지 잠시 기다려주세요.
             </p>
+            <button
+              type="button"
+              onClick={handleRerollAvatar}
+              className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-bold hover:bg-white/25 transition cursor-pointer"
+            >
+              <Dices className="h-4 w-4" />
+              캐릭터 다시 뽑기
+            </button>
           </div>
         )}
 
@@ -290,10 +326,11 @@ function PlayerGameContent() {
               )}
             </div>
 
-            <div className="rounded-2xl bg-white/15 px-8 py-5 backdrop-blur">
+            <div className="rounded-2xl bg-white/15 px-8 py-5 backdrop-blur flex flex-col items-center">
+              <AnimalAvatar id={myEntry?.avatar || avatar} size={56} className="mb-2 ring-2 ring-white/40" />
               <div className="flex items-center justify-center gap-2 text-sm text-white/80">
                 <Trophy className="h-4 w-4 text-yellow-300" />
-                현재 순위
+                {gameState.status === 'finished' ? '최종 순위' : '현재 순위'}
               </div>
               <p className="text-3xl font-black mt-1">
                 {myRankIdx >= 0 ? `${myRankIdx + 1}위` : '-'}
@@ -305,10 +342,10 @@ function PlayerGameContent() {
 
             {gameState.status === 'finished' && (
               <Link
-                href="/"
+                href="/play"
                 className="mt-4 rounded-xl bg-white px-6 py-3 text-sm font-black text-[#46178F] shadow"
               >
-                홈으로 돌아가기
+                다른 방 입장하기
               </Link>
             )}
           </div>

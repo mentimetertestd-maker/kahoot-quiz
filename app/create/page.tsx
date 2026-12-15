@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Plus, Trash2, Save, CheckCircle2, Image as ImageIcon, X } from 'lucide-react';
+import { AdminGuard } from '@/components/AdminGuard';
 import { createQuiz, fetchQuizById, updateQuiz } from '@/lib/supabase';
 import { PointsOption, QuestionType, TimeLimitSec } from '@/lib/types';
 
@@ -159,7 +160,7 @@ function CreateOrEditQuizContent() {
       } else {
         await createQuiz(title.trim(), questions);
       }
-      router.push('/');
+      router.push('/admin');
     } catch (err) {
       const msg = err instanceof Error ? err.message : '알 수 없는 오류';
       setError(`저장 중 오류가 발생했습니다: ${msg}`);
@@ -180,9 +181,9 @@ function CreateOrEditQuizContent() {
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <header className="bg-[#46178F] text-white shadow">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
-          <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold hover:opacity-80">
+          <Link href="/admin" className="inline-flex items-center gap-2 text-sm font-bold hover:opacity-80">
             <ArrowLeft className="h-4 w-4" />
-            홈으로
+            관리자 홈
           </Link>
           <h1 className="text-lg font-extrabold">{editQuizId ? '퀴즈 수정하기' : '새 퀴즈 만들기'}</h1>
           <div className="w-16" />
@@ -414,14 +415,16 @@ function CreateOrEditQuizContent() {
 
 export default function CreateQuizPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-100 text-slate-900 flex items-center justify-center font-bold">
-          로딩 중...
-        </div>
-      }
-    >
-      <CreateOrEditQuizContent />
-    </Suspense>
+    <AdminGuard>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-slate-100 text-slate-900 flex items-center justify-center font-bold">
+            로딩 중...
+          </div>
+        }
+      >
+        <CreateOrEditQuizContent />
+      </Suspense>
+    </AdminGuard>
   );
 }

@@ -3,13 +3,14 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Plus, Trash2, Save, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Save, CheckCircle2, Image as ImageIcon, X } from 'lucide-react';
 import { createQuiz, fetchQuizById, updateQuiz } from '@/lib/supabase';
 import { PointsOption, QuestionType, TimeLimitSec } from '@/lib/types';
 
 interface DraftQuestion {
   type: QuestionType;
   prompt: string;
+  imageUrl?: string;
   options: string[];
   correctIndex: number;
   timeLimitSec: TimeLimitSec;
@@ -19,6 +20,7 @@ interface DraftQuestion {
 const createEmptyQuestion = (): DraftQuestion => ({
   type: 'multiple_choice',
   prompt: '',
+  imageUrl: '',
   options: ['', '', '', ''],
   correctIndex: 0,
   timeLimitSec: 20,
@@ -51,6 +53,7 @@ function CreateOrEditQuizContent() {
             quiz.questions.map((q) => ({
               type: q.type,
               prompt: q.prompt,
+              imageUrl: q.imageUrl || '',
               options: q.options,
               correctIndex: q.correctIndex,
               timeLimitSec: q.timeLimitSec,
@@ -71,9 +74,17 @@ function CreateOrEditQuizContent() {
           if (patch.type === 'ox') {
             next.options = ['O', 'X'];
             next.correctIndex = 0;
+          } else if (patch.type === 'type_answer') {
+            next.options = [''];
+            next.correctIndex = 0;
+          } else if (patch.type === 'poll') {
+            next.options = ['', '', '', ''];
+            next.correctIndex = 0;
+            next.points = 0;
           } else {
             next.options = ['', '', '', ''];
             next.correctIndex = 0;
+            if (next.points === 0) next.points = 1000;
           }
         }
         return next;
@@ -90,6 +101,21 @@ function CreateOrEditQuizContent() {
         return { ...q, options: nextOpts };
       })
     );
+  };
+
+  const handleImageUpload = (qIndex: number, file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setError('이미지/GIF 파일은 2MB 이하만 첨부할 수 있습니다.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateQuestion(qIndex, { imageUrl: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const addQuestion = () => {
@@ -116,8 +142,12 @@ function CreateOrEditQuizContent() {
         setError(`${i + 1}번 문제의 질문을 입력해주세요.`);
         return;
       }
-      if (q.type === 'multiple_choice' && q.options.some((opt) => !opt.trim())) {
+      if ((q.type === 'multiple_choice' || q.type === 'poll') && q.options.some((opt) => !opt.trim())) {
         setError(`${i + 1}번 문제의 4개 보기를 모두 입력해주세요.`);
+        return;
+      }
+      if (q.type === 'type_answer' && !q.options[0]?.trim()) {
+        setError(`${i + 1}번 단답형 문제의 정답을 입력해주세요.`);
         return;
       }
     }
@@ -207,6 +237,47 @@ function CreateOrEditQuizContent() {
                 />
               </div>
 
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-500">사진 / GIF 첨부 (선택)</label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={q.imageUrl || ''}
+                    onChange={(e) => updateQuestion(qIdx, { imageUrl: e.target.value })}
+                    placeholder="이미지 또는 GIF URL 붙여넣기 (https://...)"
+                    className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#46178F] focus:outline-none"
+                  />
+                  <label className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0">
+                    <ImageIcon className="h-4 w-4" />
+                    파일 업로드 (2MB↓)
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(qIdx, e.target.files?.[0])}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {q.imageUrl && (
+                  <div className="relative inline-block mt-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={q.imageUrl}
+                      alt="문제 첨부 미리보기"
+                      className="max-h-40 rounded-xl border border-slate-200 object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => updateQuestion(qIdx, { imageUrl: '' })}
+                      className="absolute -top-2 -right-2 rounded-full bg-red-600 p-1 text-white shadow cursor-pointer"
+                      title="이미지 삭제"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1">유형</label>
@@ -217,6 +288,8 @@ function CreateOrEditQuizContent() {
                   >
                     <option value="multiple_choice">4지선다</option>
                     <option value="ox">OX 퀴즈</option>
+                    <option value="type_answer">단답형 (주관식)</option>
+                    <option value="poll">투표 / 설문 (점수 없음)</option>
                   </select>
                 </div>
 
@@ -252,46 +325,65 @@ function CreateOrEditQuizContent() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-2">
-                  보기 및 정답 선택 (정답 버튼을 클릭하세요)
-                </label>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {q.options.map((opt, optIdx) => {
-                    const isCorrect = q.correctIndex === optIdx;
-                    return (
-                      <div
-                        key={optIdx}
-                        className={`flex items-center gap-2 rounded-xl border-2 p-2.5 ${
-                          isCorrect ? 'border-[#26890C] bg-green-50' : 'border-slate-200'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => updateQuestion(qIdx, { correctIndex: optIdx })}
-                          className={`shrink-0 rounded-lg p-1.5 cursor-pointer ${
-                            isCorrect ? 'bg-[#26890C] text-white' : 'bg-slate-200 text-slate-500'
-                          }`}
-                          title="정답으로 지정"
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                        </button>
-                        {q.type === 'ox' ? (
-                          <span className="font-extrabold text-base px-2">{opt}</span>
-                        ) : (
-                          <input
-                            type="text"
-                            value={opt}
-                            onChange={(e) => updateOption(qIdx, optIdx, e.target.value)}
-                            placeholder={`보기 ${optIdx + 1}`}
-                            className="w-full bg-transparent text-sm font-semibold focus:outline-none"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
+              {q.type === 'type_answer' ? (
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1.5">
+                    정답 텍스트 (복수 정답은 쉼표 , 로 구분, 대소문자 무시)
+                  </label>
+                  <input
+                    type="text"
+                    value={q.options[0] || ''}
+                    onChange={(e) => updateQuestion(qIdx, { options: [e.target.value] })}
+                    placeholder="예: 서울, Seoul"
+                    className="w-full rounded-xl border-2 border-[#26890C] bg-green-50 px-4 py-3 text-sm font-bold focus:outline-none"
+                  />
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-2">
+                    {q.type === 'poll'
+                      ? '투표 보기 입력 (정답/오답 없음)'
+                      : '보기 및 정답 선택 (정답 버튼을 클릭하세요)'}
+                  </label>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {q.options.map((opt, optIdx) => {
+                      const isCorrect = q.type !== 'poll' && q.correctIndex === optIdx;
+                      return (
+                        <div
+                          key={optIdx}
+                          className={`flex items-center gap-2 rounded-xl border-2 p-2.5 ${
+                            isCorrect ? 'border-[#26890C] bg-green-50' : 'border-slate-200'
+                          }`}
+                        >
+                          {q.type !== 'poll' && (
+                            <button
+                              type="button"
+                              onClick={() => updateQuestion(qIdx, { correctIndex: optIdx })}
+                              className={`shrink-0 rounded-lg p-1.5 cursor-pointer ${
+                                isCorrect ? 'bg-[#26890C] text-white' : 'bg-slate-200 text-slate-500'
+                              }`}
+                              title="정답으로 지정"
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
+                            </button>
+                          )}
+                          {q.type === 'ox' ? (
+                            <span className="font-extrabold text-base px-2">{opt}</span>
+                          ) : (
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) => updateOption(qIdx, optIdx, e.target.value)}
+                              placeholder={`보기 ${optIdx + 1}`}
+                              className="w-full bg-transparent text-sm font-semibold focus:outline-none"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           ))}
 

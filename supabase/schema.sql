@@ -12,9 +12,10 @@ create table if not exists public.questions (
   id uuid primary key default gen_random_uuid(),
   quiz_id uuid not null references public.quizzes(id) on delete cascade,
   order_index integer not null,
-  type text not null check (type in ('multiple_choice', 'ox')),
+  type text not null check (type in ('multiple_choice', 'ox', 'type_answer', 'poll')),
   prompt text not null,
-  options jsonb not null, -- string[] (4 items for multiple_choice, 2 items ['O', 'X'] for ox)
+  image_url text,
+  options jsonb not null, -- string[] (4 items for multiple_choice/poll, ['O','X'] for ox, accepted answers for type_answer)
   correct_index integer not null,
   time_limit_sec integer not null check (time_limit_sec in (10, 20, 30, 60)),
   points integer not null check (points in (0, 1000, 2000))

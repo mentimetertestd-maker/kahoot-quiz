@@ -1,4 +1,4 @@
-export type QuestionType = 'multiple_choice' | 'ox';
+export type QuestionType = 'multiple_choice' | 'ox' | 'type_answer' | 'poll';
 export type TimeLimitSec = 10 | 20 | 30 | 60;
 export type PointsOption = 0 | 1000 | 2000;
 
@@ -8,6 +8,7 @@ export interface Question {
   orderIndex: number;
   type: QuestionType;
   prompt: string;
+  imageUrl?: string;
   options: string[];
   correctIndex: number;
   timeLimitSec: TimeLimitSec;
@@ -37,6 +38,7 @@ export interface AnswerSubmission {
   nickname: string;
   questionId: string;
   selectedIndex: number;
+  textAnswer?: string;
   responseTimeMs: number;
 }
 

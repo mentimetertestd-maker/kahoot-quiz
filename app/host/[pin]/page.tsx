@@ -147,10 +147,27 @@ function HostGameContent() {
 
     const updatedParticipants = parts.map((p) => {
       const sub = ansMap.get(p.id);
+      if (question.type === 'poll') {
+        return {
+          ...p,
+          lastPoints: 0,
+          lastCorrect: true,
+        };
+      }
       if (!sub) {
         return { ...p, lastPoints: 0, lastCorrect: false, streak: 0 };
       }
-      const isCorrect = sub.selectedIndex === question.correctIndex;
+      let isCorrect = false;
+      if (question.type === 'type_answer') {
+        const accepted = (question.options[0] || '')
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean);
+        const submitted = (sub.textAnswer || '').trim().toLowerCase();
+        isCorrect = submitted.length > 0 && accepted.includes(submitted);
+      } else {
+        isCorrect = sub.selectedIndex === question.correctIndex;
+      }
       const pts = calculateScore({
         isCorrect,
         responseTimeMs: sub.responseTimeMs,
@@ -453,30 +470,44 @@ function HostGameContent() {
               </div>
             </div>
 
-            <div className="rounded-3xl bg-white text-slate-900 p-8 text-center shadow-2xl">
+            <div className="rounded-3xl bg-white text-slate-900 p-8 text-center shadow-2xl space-y-4">
               <h2 className="text-2xl sm:text-3xl font-black">{currentQuestion.prompt}</h2>
+              {currentQuestion.imageUrl && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={currentQuestion.imageUrl}
+                  alt="문제 이미지"
+                  className="mx-auto max-h-64 rounded-2xl object-contain"
+                />
+              )}
             </div>
 
-            <div
-              className={`grid gap-4 ${
-                currentQuestion.type === 'ox' ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
-              }`}
-            >
-              {currentQuestion.options.map((opt, idx) => {
-                const style = currentQuestion.type === 'ox' ? OX_STYLES[idx] : OPTION_STYLES[idx];
-                return (
-                  <div
-                    key={idx}
-                    className={`${style.bg} rounded-2xl p-6 flex items-center gap-4 shadow-lg`}
-                  >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/20 text-xl font-black">
-                      {style.shape}
-                    </span>
-                    <span className="text-lg font-extrabold">{opt}</span>
-                  </div>
-                );
-              })}
-            </div>
+            {currentQuestion.type === 'type_answer' ? (
+              <div className="rounded-2xl bg-black/25 p-8 text-center">
+                <p className="text-lg font-extrabold">참가자들이 단답형 정답을 입력하고 있습니다...</p>
+              </div>
+            ) : (
+              <div
+                className={`grid gap-4 ${
+                  currentQuestion.type === 'ox' ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
+                }`}
+              >
+                {currentQuestion.options.map((opt, idx) => {
+                  const style = currentQuestion.type === 'ox' ? OX_STYLES[idx] : OPTION_STYLES[idx];
+                  return (
+                    <div
+                      key={idx}
+                      className={`${style.bg} rounded-2xl p-6 flex items-center gap-4 shadow-lg`}
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/20 text-xl font-black">
+                        {style.shape}
+                      </span>
+                      <span className="text-lg font-extrabold">{opt}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="flex justify-end">
               <button
@@ -507,38 +538,56 @@ function HostGameContent() {
 
             <div className="rounded-3xl bg-white text-slate-900 p-6 shadow-xl">
               <p className="text-lg font-extrabold mb-6 text-center">{currentQuestion.prompt}</p>
-              <div className="space-y-3">
-                {currentQuestion.options.map((opt, idx) => {
-                  const count = Array.from(answers.values()).filter((a) => a.selectedIndex === idx).length;
-                  const pct = answers.size > 0 ? Math.round((count / answers.size) * 100) : 0;
-                  const isCorrect = idx === currentQuestion.correctIndex;
-                  const style = currentQuestion.type === 'ox' ? OX_STYLES[idx] : OPTION_STYLES[idx];
-                  return (
-                    <div key={idx} className="space-y-1">
-                      <div className="flex justify-between text-sm font-bold">
-                        <span className="flex items-center gap-2">
-                          <span className={`inline-block w-6 text-center rounded text-white ${style.bg}`}>
-                            {style.shape}
-                          </span>
-                          {opt}
-                          {isCorrect && (
-                            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">
-                              정답
+              {currentQuestion.type === 'type_answer' ? (
+                <div className="space-y-4 text-center">
+                  <div className="inline-block rounded-2xl bg-green-100 px-6 py-3 text-base font-black text-green-800">
+                    인정 정답: {currentQuestion.options[0]}
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2 pt-2">
+                    {Array.from(answers.values()).map((a, idx) => (
+                      <span
+                        key={idx}
+                        className="rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-700"
+                      >
+                        {a.nickname}: {a.textAnswer || '(미입력)'}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {currentQuestion.options.map((opt, idx) => {
+                    const count = Array.from(answers.values()).filter((a) => a.selectedIndex === idx).length;
+                    const pct = answers.size > 0 ? Math.round((count / answers.size) * 100) : 0;
+                    const isCorrect = currentQuestion.type !== 'poll' && idx === currentQuestion.correctIndex;
+                    const style = currentQuestion.type === 'ox' ? OX_STYLES[idx] : OPTION_STYLES[idx];
+                    return (
+                      <div key={idx} className="space-y-1">
+                        <div className="flex justify-between text-sm font-bold">
+                          <span className="flex items-center gap-2">
+                            <span className={`inline-block w-6 text-center rounded text-white ${style.bg}`}>
+                              {style.shape}
                             </span>
-                          )}
-                        </span>
-                        <span>{count}명 ({pct}%)</span>
+                            {opt}
+                            {isCorrect && (
+                              <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">
+                                정답
+                              </span>
+                            )}
+                          </span>
+                          <span>{count}명 ({pct}%)</span>
+                        </div>
+                        <div className="h-5 w-full rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full ${style.bg} transition-all duration-500`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-5 w-full rounded-full bg-slate-100 overflow-hidden">
-                        <div
-                          className={`h-full ${style.bg} transition-all duration-500`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}

@@ -38,6 +38,7 @@ function PlayerGameContent() {
 
   const [gameState, setGameState] = useState<GameStatePayload | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [textInput, setTextInput] = useState('');
   const [timeLeft, setTimeLeft] = useState(0);
   const [kicked, setKicked] = useState(false);
   const channelRef = useRef<QuizRealtimeClient | null>(null);
@@ -59,6 +60,7 @@ function PlayerGameContent() {
             prev?.currentQuestionIndex !== evt.payload.currentQuestionIndex;
           if (isNewQuestion || isDiffQuestion) {
             setSelectedIndex(null);
+            setTextInput('');
           }
           if (prev?.status !== 'reveal' && evt.payload.status === 'reveal') {
             const me = evt.payload.leaderboard.find((p) => p.id === participantId);
@@ -127,6 +129,29 @@ function PlayerGameContent() {
     });
   };
 
+  const handleSubmitTextAnswer = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gameState || gameState.status !== 'question' || selectedIndex !== null) return;
+    if (!textInput.trim()) return;
+    soundEngine.resume();
+    soundEngine.playSfx('optionClick');
+    const startedAt = gameState.questionStartedAt ?? Date.now();
+    const responseTimeMs = Math.max(0, Date.now() - startedAt);
+
+    setSelectedIndex(0);
+    channelRef.current?.send({
+      type: 'SUBMIT_ANSWER',
+      payload: {
+        participantId,
+        nickname,
+        questionId: gameState.question.id,
+        selectedIndex: -1,
+        textAnswer: textInput.trim(),
+        responseTimeMs,
+      },
+    });
+  };
+
   const myRankIdx =
     gameState?.leaderboard.findIndex((p) => p.id === participantId) ?? -1;
   const myEntry = myRankIdx >= 0 ? gameState?.leaderboard[myRankIdx] : undefined;
@@ -172,34 +197,57 @@ function PlayerGameContent() {
               </span>
             </div>
 
-            <div className="rounded-2xl bg-white text-slate-900 p-4 text-center font-extrabold shadow">
-              {gameState.question.prompt}
+            <div className="rounded-2xl bg-white text-slate-900 p-4 text-center font-extrabold shadow space-y-3">
+              <p>{gameState.question.prompt}</p>
+              {gameState.question.imageUrl && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={gameState.question.imageUrl}
+                  alt="문제 이미지"
+                  className="mx-auto max-h-40 rounded-xl object-contain"
+                />
+              )}
             </div>
 
-            <div
-              className={`flex-1 grid gap-3 ${
-                gameState.question.type === 'ox' ? 'grid-cols-2' : 'grid-cols-2'
-              }`}
-            >
-              {gameState.question.options.map((opt, idx) => {
-                const btn =
-                  gameState.question.type === 'ox'
-                    ? OX_BUTTONS[idx]
-                    : OPTION_BUTTONS[idx];
-                return (
-                  <button
-                    key={idx}
-                    onClick={() => handleSelectOption(idx)}
-                    className={`${btn.bg} rounded-2xl p-4 flex flex-col items-center justify-center gap-2 shadow-xl active:scale-95 transition cursor-pointer`}
-                  >
-                    <span className="text-4xl font-black">{btn.shape}</span>
-                    {gameState.question.type !== 'ox' && (
-                      <span className="text-sm font-bold line-clamp-2">{opt}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            {gameState.question.type === 'type_answer' ? (
+              <form onSubmit={handleSubmitTextAnswer} className="flex-1 flex flex-col justify-center gap-4">
+                <input
+                  type="text"
+                  value={textInput}
+                  onChange={(e) => setTextInput(e.target.value)}
+                  placeholder="정답을 입력하세요"
+                  autoFocus
+                  className="w-full rounded-2xl bg-white text-slate-900 px-5 py-4 text-center text-lg font-extrabold shadow-xl focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="w-full rounded-2xl bg-[#26890C] py-4 text-lg font-black text-white shadow-xl active:scale-95 transition cursor-pointer"
+                >
+                  정답 제출하기
+                </button>
+              </form>
+            ) : (
+              <div className="flex-1 grid gap-3 grid-cols-2">
+                {gameState.question.options.map((opt, idx) => {
+                  const btn =
+                    gameState.question.type === 'ox'
+                      ? OX_BUTTONS[idx]
+                      : OPTION_BUTTONS[idx];
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => handleSelectOption(idx)}
+                      className={`${btn.bg} rounded-2xl p-4 flex flex-col items-center justify-center gap-2 shadow-xl active:scale-95 transition cursor-pointer`}
+                    >
+                      <span className="text-4xl font-black">{btn.shape}</span>
+                      {gameState.question.type !== 'ox' && (
+                        <span className="text-sm font-bold line-clamp-2">{opt}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -223,10 +271,16 @@ function PlayerGameContent() {
 
             <div>
               <h2 className="text-3xl font-black">
-                {myEntry?.lastCorrect ? '정답입니다!' : '아쉽네요!'}
+                {gameState.question.type === 'poll'
+                  ? '투표 완료!'
+                  : myEntry?.lastCorrect
+                  ? '정답입니다!'
+                  : '아쉽네요!'}
               </h2>
               <p className="text-lg font-extrabold text-yellow-300 mt-1">
-                +{myEntry?.lastPoints?.toLocaleString() ?? 0}점
+                {gameState.question.type === 'poll'
+                  ? '의견이 반영되었습니다 (점수 없음)'
+                  : `+${myEntry?.lastPoints?.toLocaleString() ?? 0}점`}
               </p>
               {(myEntry?.streak ?? 0) >= 2 && (
                 <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-orange-500/25 px-3 py-1 text-xs font-black text-orange-200">

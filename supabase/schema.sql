@@ -60,10 +60,13 @@ alter table public.answers enable row level security;
 -- MVP Public Policies (anon read/write for frictionless live play without auth)
 create policy "Public read quizzes" on public.quizzes for select using (true);
 create policy "Public insert quizzes" on public.quizzes for insert with check (true);
+create policy "Public update quizzes" on public.quizzes for update using (true);
 create policy "Public delete quizzes" on public.quizzes for delete using (true);
 
 create policy "Public read questions" on public.questions for select using (true);
 create policy "Public insert questions" on public.questions for insert with check (true);
+create policy "Public update questions" on public.questions for update using (true);
+create policy "Public delete questions" on public.questions for delete using (true);
 
 create policy "Public read game_sessions" on public.game_sessions for select using (true);
 create policy "Public insert game_sessions" on public.game_sessions for insert with check (true);

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, Play, Users, Sparkles, Gamepad2, HelpCircle, Download, Upload, X, BookOpen } from 'lucide-react';
-import { createQuiz, fetchQuizzes, generatePin, isSupabaseConfigured } from '@/lib/supabase';
+import { Plus, Play, Users, Sparkles, Gamepad2, HelpCircle, Download, Upload, X, BookOpen, Pencil, Trash2 } from 'lucide-react';
+import { createQuiz, deleteQuiz, fetchQuizzes, generatePin, isSupabaseConfigured } from '@/lib/supabase';
 import { PointsOption, QuestionType, Quiz, TimeLimitSec } from '@/lib/types';
 
 export default function HomePage() {
@@ -23,6 +23,16 @@ export default function HomePage() {
   const handleHostQuiz = (quizId: string) => {
     const pin = generatePin();
     router.push(`/host/${pin}?quizId=${encodeURIComponent(quizId)}`);
+  };
+
+  const handleDeleteQuiz = async (quiz: Quiz) => {
+    if (!window.confirm(`"${quiz.title}" 퀴즈를 삭제하시겠습니까?`)) return;
+    try {
+      await deleteQuiz(quiz.id);
+      setQuizzes((prev) => prev.filter((q) => q.id !== quiz.id));
+    } catch {
+      alert('퀴즈 삭제 중 오류가 발생했습니다.');
+    }
   };
 
   const handleExportQuiz = (quiz: Quiz) => {
@@ -183,12 +193,29 @@ export default function HomePage() {
                     <Play className="h-4 w-4 fill-current" />
                     방 열기 (Host)
                   </button>
+                  <Link
+                    href={`/create?edit=${encodeURIComponent(quiz.id)}`}
+                    className="inline-flex items-center justify-center rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-100 transition"
+                    title="퀴즈 수정"
+                    aria-label="퀴즈 수정"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Link>
                   <button
                     onClick={() => handleExportQuiz(quiz)}
                     className="inline-flex items-center justify-center rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                     title="JSON 내보내기"
+                    aria-label="JSON 내보내기"
                   >
                     <Download className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteQuiz(quiz)}
+                    className="inline-flex items-center justify-center rounded-xl border border-red-200 p-2.5 text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    title="퀴즈 삭제"
+                    aria-label="퀴즈 삭제"
+                  >
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               </div>

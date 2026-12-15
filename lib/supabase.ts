@@ -94,7 +94,7 @@ function readLocalQuizzes(): Quiz[] {
       return DEFAULT_QUIZZES;
     }
     const parsed = JSON.parse(raw) as Quiz[];
-    return parsed.length > 0 ? parsed : DEFAULT_QUIZZES;
+    return Array.isArray(parsed) ? parsed : DEFAULT_QUIZZES;
   } catch {
     return DEFAULT_QUIZZES;
   }
@@ -218,6 +218,89 @@ export async function createQuiz(
     createdAt: insertedQuiz.created_at,
     questions: formattedQuestions.map((q) => ({ ...q, quizId: insertedQuiz.id })),
   };
+}
+
+export async function updateQuiz(
+  quizId: string,
+  title: string,
+  questions: Omit<Question, 'id' | 'quizId' | 'orderIndex'>[]
+): Promise<Quiz | null> {
+  const supabase = getSupabaseClient();
+  const formattedQuestions: Question[] = questions.map((q, idx) => ({
+    ...q,
+    id: crypto.randomUUID(),
+    quizId,
+    orderIndex: idx,
+  }));
+
+  if (!supabase) {
+    const existing = readLocalQuizzes();
+    let updatedQuiz: Quiz | null = null;
+    const next = existing.map((q) => {
+      if (q.id !== quizId) return q;
+      updatedQuiz = { ...q, title, questions: formattedQuestions };
+      return updatedQuiz;
+    });
+    if (updatedQuiz) writeLocalQuizzes(next);
+    return updatedQuiz;
+  }
+
+  const { data: updatedRow, error: quizError } = await supabase
+    .from('quizzes')
+    .update({ title })
+    .eq('id', quizId)
+    .select('id, title, created_at')
+    .single();
+
+  if (quizError || !updatedRow) {
+    throw new Error(quizError?.message || 'Failed to update quiz');
+  }
+
+  const { error: delError } = await supabase
+    .from('questions')
+    .delete()
+    .eq('quiz_id', quizId);
+
+  if (delError) {
+    throw new Error(delError.message);
+  }
+
+  const questionRows = formattedQuestions.map((q) => ({
+    quiz_id: quizId,
+    order_index: q.orderIndex,
+    type: q.type,
+    prompt: q.prompt,
+    options: q.options,
+    correct_index: q.correctIndex,
+    time_limit_sec: q.timeLimitSec,
+    points: q.points,
+  }));
+
+  const { error: insError } = await supabase.from('questions').insert(questionRows);
+  if (insError) {
+    throw new Error(insError.message);
+  }
+
+  return {
+    id: updatedRow.id,
+    title: updatedRow.title,
+    createdAt: updatedRow.created_at,
+    questions: formattedQuestions,
+  };
+}
+
+export async function deleteQuiz(quizId: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    const existing = readLocalQuizzes();
+    writeLocalQuizzes(existing.filter((q) => q.id !== quizId));
+    return;
+  }
+
+  const { error } = await supabase.from('quizzes').delete().eq('id', quizId);
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 export function generatePin(): string {

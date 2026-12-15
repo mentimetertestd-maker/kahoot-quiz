@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Plus, Trash2, Save, CheckCircle2 } from 'lucide-react';
-import { createQuiz } from '@/lib/supabase';
+import { createQuiz, fetchQuizById, updateQuiz } from '@/lib/supabase';
 import { PointsOption, QuestionType, TimeLimitSec } from '@/lib/types';
 
 interface DraftQuestion {
@@ -25,12 +25,42 @@ const createEmptyQuestion = (): DraftQuestion => ({
   points: 1000,
 });
 
-export default function CreateQuizPage() {
+function CreateOrEditQuizContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const editQuizId = searchParams.get('edit');
+
   const [title, setTitle] = useState('');
   const [questions, setQuestions] = useState<DraftQuestion[]>([createEmptyQuestion()]);
+  const [loadingEdit, setLoadingEdit] = useState(Boolean(editQuizId));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!editQuizId) return;
+    setLoadingEdit(true);
+    fetchQuizById(editQuizId)
+      .then((quiz) => {
+        if (!quiz) {
+          setError('수정할 퀴즈를 찾을 수 없습니다.');
+          return;
+        }
+        setTitle(quiz.title);
+        if (quiz.questions.length > 0) {
+          setQuestions(
+            quiz.questions.map((q) => ({
+              type: q.type,
+              prompt: q.prompt,
+              options: q.options,
+              correctIndex: q.correctIndex,
+              timeLimitSec: q.timeLimitSec,
+              points: q.points,
+            }))
+          );
+        }
+      })
+      .finally(() => setLoadingEdit(false));
+  }, [editQuizId]);
 
   const updateQuestion = (index: number, patch: Partial<DraftQuestion>) => {
     setQuestions((prev) =>
@@ -94,14 +124,27 @@ export default function CreateQuizPage() {
 
     setSaving(true);
     try {
-      await createQuiz(title.trim(), questions);
+      if (editQuizId) {
+        await updateQuiz(editQuizId, title.trim(), questions);
+      } else {
+        await createQuiz(title.trim(), questions);
+      }
       router.push('/');
-    } catch {
-      setError('저장 중 오류가 발생했습니다.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '알 수 없는 오류';
+      setError(`저장 중 오류가 발생했습니다: ${msg}`);
     } finally {
       setSaving(false);
     }
   };
+
+  if (loadingEdit) {
+    return (
+      <div className="min-h-screen bg-slate-100 text-slate-900 flex items-center justify-center font-bold">
+        퀴즈 불러오는 중...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
@@ -111,7 +154,7 @@ export default function CreateQuizPage() {
             <ArrowLeft className="h-4 w-4" />
             홈으로
           </Link>
-          <h1 className="text-lg font-extrabold">새 퀴즈 만들기</h1>
+          <h1 className="text-lg font-extrabold">{editQuizId ? '퀴즈 수정하기' : '새 퀴즈 만들기'}</h1>
           <div className="w-16" />
         </div>
       </header>
@@ -268,11 +311,25 @@ export default function CreateQuizPage() {
               className="inline-flex items-center gap-2 rounded-xl bg-[#26890C] px-7 py-3 text-sm font-extrabold text-white shadow-lg hover:brightness-110 disabled:opacity-50 transition cursor-pointer"
             >
               <Save className="h-4 w-4" />
-              {saving ? '저장 중...' : '퀴즈 저장하기'}
+              {saving ? '저장 중...' : editQuizId ? '수정 내용 저장' : '퀴즈 저장하기'}
             </button>
           </div>
         </form>
       </main>
     </div>
+  );
+}
+
+export default function CreateQuizPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-100 text-slate-900 flex items-center justify-center font-bold">
+          로딩 중...
+        </div>
+      }
+    >
+      <CreateOrEditQuizContent />
+    </Suspense>
   );
 }

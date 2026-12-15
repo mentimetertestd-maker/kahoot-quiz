@@ -4,7 +4,6 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
-import confetti from 'canvas-confetti';
 import {
   Users,
   Play,
@@ -24,6 +23,7 @@ import {
 } from 'lucide-react';
 import { AdminGuard } from '@/components/AdminGuard';
 import { AnimalAvatar } from '@/components/AnimalAvatar';
+import { OlympicPodium } from '@/components/OlympicPodium';
 import { fetchQuizById, fetchQuizzes } from '@/lib/supabase';
 import { createQuizChannel, QuizRealtimeClient } from '@/lib/realtime';
 import { calculateScore } from '@/lib/scoring';
@@ -257,16 +257,12 @@ function HostGameContent() {
     };
   }, [pin, broadcastState, buildPayload, revealAnswers]);
 
-  // BGM & Podium confetti lifecycle
+  // BGM lifecycle
   useEffect(() => {
     if (status === 'lobby') {
       soundEngine.startBgm('lobby');
     } else if (status === 'question') {
       soundEngine.startBgm('quiz', timeLeft <= 5 && timeLeft > 0);
-    } else if (status === 'finished') {
-      soundEngine.stopBgm();
-      soundEngine.playSfx('podiumFanfare');
-      confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
     } else {
       soundEngine.stopBgm();
     }
@@ -649,49 +645,12 @@ function HostGameContent() {
           </div>
         )}
 
-        {(status === 'leaderboard' || status === 'finished') && (
+        {status === 'leaderboard' && (
           <div className="flex-1 flex flex-col items-center justify-center gap-6">
             <div className="text-center">
               <Trophy className="h-12 w-12 text-yellow-300 mx-auto mb-2" />
-              <h2 className="text-3xl font-black">
-                {status === 'finished' ? '최종 순위표' : '현재 순위표'}
-              </h2>
+              <h2 className="text-3xl font-black">현재 순위표</h2>
             </div>
-
-            {status === 'finished' && sortedLeaderboard.length > 0 && (
-              <div className="flex items-end justify-center gap-4 my-2">
-                {sortedLeaderboard[1] && (
-                  <div className="flex flex-col items-center">
-                    <AnimalAvatar id={sortedLeaderboard[1].avatar} size={44} className="mb-1 ring-2 ring-white/50" />
-                    <span className="text-sm font-extrabold mb-1">{sortedLeaderboard[1].nickname}</span>
-                    <div className="w-24 h-24 rounded-t-2xl bg-slate-300 text-slate-900 flex flex-col items-center justify-center font-black shadow-lg">
-                      <span className="text-xl">🥈 2위</span>
-                      <span className="text-xs">{sortedLeaderboard[1].score.toLocaleString()}</span>
-                    </div>
-                  </div>
-                )}
-                {sortedLeaderboard[0] && (
-                  <div className="flex flex-col items-center">
-                    <AnimalAvatar id={sortedLeaderboard[0].avatar} size={56} className="mb-1 ring-4 ring-yellow-300" />
-                    <span className="text-base font-black text-yellow-300 mb-1">{sortedLeaderboard[0].nickname}</span>
-                    <div className="w-28 h-32 rounded-t-2xl bg-yellow-400 text-slate-900 flex flex-col items-center justify-center font-black shadow-xl">
-                      <span className="text-2xl">🥇 1위</span>
-                      <span className="text-sm">{sortedLeaderboard[0].score.toLocaleString()}</span>
-                    </div>
-                  </div>
-                )}
-                {sortedLeaderboard[2] && (
-                  <div className="flex flex-col items-center">
-                    <AnimalAvatar id={sortedLeaderboard[2].avatar} size={40} className="mb-1 ring-2 ring-white/50" />
-                    <span className="text-sm font-extrabold mb-1">{sortedLeaderboard[2].nickname}</span>
-                    <div className="w-24 h-16 rounded-t-2xl bg-amber-700 text-white flex flex-col items-center justify-center font-black shadow-lg">
-                      <span className="text-lg">🥉 3위</span>
-                      <span className="text-xs">{sortedLeaderboard[2].score.toLocaleString()}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
 
             <div className="w-full max-w-lg space-y-3">
               {sortedLeaderboard.slice(0, 10).map((p, idx) => (
@@ -711,22 +670,25 @@ function HostGameContent() {
               ))}
             </div>
 
-            {status === 'leaderboard' ? (
-              <button
-                onClick={() => startQuestion(currentIdx + 1)}
-                className="inline-flex items-center gap-2 rounded-2xl bg-[#26890C] px-8 py-4 text-base font-black shadow-xl hover:brightness-110 transition cursor-pointer"
-              >
-                다음 문제로
-                <SkipForward className="h-5 w-5" />
-              </button>
-            ) : (
-              <Link
-                href="/admin"
-                className="inline-flex items-center gap-2 rounded-2xl bg-white px-8 py-4 text-base font-black text-[#46178F] shadow-xl hover:bg-white/90 transition"
-              >
-                관리자 홈으로 돌아가기
-              </Link>
-            )}
+            <button
+              onClick={() => startQuestion(currentIdx + 1)}
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#26890C] px-8 py-4 text-base font-black shadow-xl hover:brightness-110 transition cursor-pointer"
+            >
+              다음 문제로
+              <SkipForward className="h-5 w-5" />
+            </button>
+          </div>
+        )}
+
+        {status === 'finished' && (
+          <div className="flex-1 flex flex-col items-center justify-center gap-6">
+            <OlympicPodium leaderboard={sortedLeaderboard} />
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-2 rounded-2xl bg-white px-8 py-4 text-base font-black text-[#46178F] shadow-xl hover:bg-white/90 transition"
+            >
+              관리자 홈으로 돌아가기
+            </Link>
           </div>
         )}
       </main>

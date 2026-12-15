@@ -28,27 +28,15 @@ export function getAnimalMeta(id?: string) {
   return ANIMAL_AVATARS.find((a) => a.id === id) || ANIMAL_AVATARS[0];
 }
 
-export function AnimalAvatar({
-  id,
-  size = 36,
-  className = '',
+function AnimalHeadFeatures({
+  animal,
+  offsetY = 0,
 }: {
-  id?: string;
-  size?: number;
-  className?: string;
+  animal: (typeof ANIMAL_AVATARS)[number];
+  offsetY?: number;
 }) {
-  const animal = getAnimalMeta(id);
-
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      className={`shrink-0 rounded-full shadow-sm ${className}`}
-      aria-label={animal.name}
-    >
-      <circle cx="32" cy="32" r="32" fill={animal.bg} />
-
+    <g transform={`translate(0, ${offsetY})`}>
       {/* Ears */}
       {animal.id === 'rabbit' ? (
         <>
@@ -122,6 +110,138 @@ export function AnimalAvatar({
             strokeLinecap="round"
           />
         </>
+      )}
+    </g>
+  );
+}
+
+const MEDAL_COLORS = {
+  1: { fill: '#FACC15', stroke: '#CA8A04', ribbon: '#EF4444', text: '1' },
+  2: { fill: '#E2E8F0', stroke: '#64748B', ribbon: '#3B82F6', text: '2' },
+  3: { fill: '#F59E0B', stroke: '#92400E', ribbon: '#10B981', text: '3' },
+} as const;
+
+export function AnimalAvatar({
+  id,
+  size = 36,
+  variant = 'head',
+  rank,
+  className = '',
+}: {
+  id?: string;
+  size?: number;
+  variant?: 'head' | 'full';
+  rank?: 1 | 2 | 3;
+  className?: string;
+}) {
+  const animal = getAnimalMeta(id);
+
+  if (variant === 'head') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 64 64"
+        className={`shrink-0 rounded-full shadow-sm ${className}`}
+        aria-label={animal.name}
+      >
+        <circle cx="32" cy="32" r="32" fill={animal.bg} />
+        <AnimalHeadFeatures animal={animal} />
+      </svg>
+    );
+  }
+
+  // Full-body 2-head-tall (SD) cute animal illustration
+  const medal = rank ? MEDAL_COLORS[rank] : null;
+  const bodyColor = animal.id === 'panda' ? '#FFFFFF' : animal.face;
+  const bellyColor =
+    animal.id === 'penguin' || animal.id === 'panda' || animal.id === 'rabbit'
+      ? '#FFFDF9'
+      : animal.accent;
+  const limbColor = animal.id === 'panda' ? '#2D3436' : animal.ear;
+
+  return (
+    <svg
+      width={size}
+      height={Math.round(size * 1.2)}
+      viewBox="0 0 96 116"
+      className={`shrink-0 drop-shadow-lg ${className}`}
+      aria-label={`${animal.name} 전신 캐릭터`}
+    >
+      {/* Tail */}
+      {animal.id === 'fox' || animal.id === 'squirrel' ? (
+        <path
+          d="M62 84 Q86 72 80 54 Q72 48 64 66 Z"
+          fill={animal.ear}
+        />
+      ) : animal.id === 'cat' || animal.id === 'dog' ? (
+        <path
+          d="M62 86 Q82 78 78 62"
+          fill="none"
+          stroke={animal.ear}
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
+      ) : (
+        <circle cx="66" cy="86" r="6" fill={limbColor} />
+      )}
+
+      {/* Legs */}
+      <ellipse cx="38" cy="102" rx="8" ry="6" fill={limbColor} />
+      <ellipse cx="58" cy="102" rx="8" ry="6" fill={limbColor} />
+
+      {/* Chubby Body */}
+      <ellipse cx="48" cy="81" rx="20" ry="22" fill={bodyColor} />
+      <ellipse cx="48" cy="83" rx="12" ry="14" fill={bellyColor} opacity="0.9" />
+
+      {/* Arms (1st place raises both arms in victory!) */}
+      {rank === 1 ? (
+        <>
+          <ellipse cx="24" cy="62" rx="6" ry="12" transform="rotate(-35 24 62)" fill={limbColor} />
+          <ellipse cx="72" cy="62" rx="6" ry="12" transform="rotate(35 72 62)" fill={limbColor} />
+        </>
+      ) : (
+        <>
+          <ellipse cx="26" cy="76" rx="6" ry="11" transform="rotate(28 26 76)" fill={limbColor} />
+          <ellipse cx="70" cy="76" rx="6" ry="11" transform="rotate(-28 70 76)" fill={limbColor} />
+        </>
+      )}
+
+      {/* Medal on chest */}
+      {medal && (
+        <g>
+          <path d="M40 62 L48 76 L56 62" fill="none" stroke={medal.ribbon} strokeWidth="4" />
+          <circle cx="48" cy="80" r="8" fill={medal.fill} stroke={medal.stroke} strokeWidth="2" />
+          <text
+            x="48"
+            y="83.5"
+            textAnchor="middle"
+            fontSize="9"
+            fontWeight="900"
+            fill="#1E293B"
+          >
+            {medal.text}
+          </text>
+        </g>
+      )}
+
+      {/* Head centered in 96px width (head group is 64px wide -> translate x=16, y=10) */}
+      <g transform="translate(16, 12)">
+        <AnimalHeadFeatures animal={animal} />
+      </g>
+
+      {/* Gold Crown for 1st place */}
+      {rank === 1 && (
+        <g transform="translate(30, 0)">
+          <polygon
+            points="4,18 2,5 12,12 18,1 24,12 34,5 32,18"
+            fill="#FACC15"
+            stroke="#CA8A04"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="18" cy="12" r="2" fill="#EF4444" />
+        </g>
       )}
     </svg>
   );

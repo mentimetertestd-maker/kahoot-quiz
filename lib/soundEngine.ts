@@ -9,32 +9,48 @@ type SfxType =
   | 'wrongBuzzer'
   | 'podiumFanfare';
 
+export interface SoundState {
+  muted: boolean;
+  suspended: boolean;
+  volume: number;
+  currentBgm: BgmType;
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private muted = false;
-  private volume = 0.65;
+  private volume = 0.75;
   private currentBgm: BgmType = null;
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
   private step = 0;
   private fastMode = false;
   private customAudio: HTMLAudioElement | null = null;
-  private stateListeners = new Set<(suspended: boolean) => void>();
+  private stateListeners = new Set<(state: SoundState) => void>();
 
   private notifyState(): void {
-    const suspended = this.isSuspended();
-    this.stateListeners.forEach((cb) => cb(suspended));
+    const state = this.getState();
+    this.stateListeners.forEach((cb) => cb(state));
   }
 
-  public onStateChange(cb: (suspended: boolean) => void): () => void {
+  public getState(): SoundState {
+    return {
+      muted: this.muted,
+      suspended: this.isSuspended(),
+      volume: this.volume,
+      currentBgm: this.currentBgm,
+    };
+  }
+
+  public subscribe(cb: (state: SoundState) => void): () => void {
     this.stateListeners.add(cb);
-    cb(this.isSuspended());
+    cb(this.getState());
     return () => this.stateListeners.delete(cb);
   }
 
   public isSuspended(): boolean {
     if (!this.ctx) return true;
-    return this.ctx.state === 'suspended';
+    return this.ctx.state !== 'running';
   }
 
   private ensureContext(): AudioContext | null {
@@ -50,19 +66,26 @@ class SoundEngine {
       this.masterGain.connect(this.ctx.destination);
       this.ctx.onstatechange = () => this.notifyState();
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().then(() => this.notifyState()).catch(() => {});
-    }
     return this.ctx;
   }
 
-  public resume(): void {
+  /**
+   * Must be called inside a user gesture (click/tap/keydown) to unlock Web Audio.
+   */
+  public async resume(): Promise<void> {
     const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended') {
-      ctx.resume().then(() => this.notifyState()).catch(() => {});
-    } else {
-      this.notifyState();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        // ignore
+      }
     }
+    if (this.customAudio && this.customAudio.paused && !this.muted) {
+      this.customAudio.play().catch(() => {});
+    }
+    this.notifyState();
   }
 
   public setMuted(muted: boolean): void {
@@ -73,10 +96,19 @@ class SoundEngine {
     if (this.customAudio) {
       this.customAudio.muted = muted;
     }
+    this.notifyState();
   }
 
-  public isMuted(): boolean {
-    return this.muted;
+  public toggleBgm(activeBgm: Exclude<BgmType, null>, fast = false): void {
+    this.resume();
+    if (this.muted) {
+      this.setMuted(false);
+      this.startBgm(activeBgm, fast);
+    } else if (this.isSuspended()) {
+      this.startBgm(activeBgm, fast);
+    } else {
+      this.setMuted(true);
+    }
   }
 
   public setVolume(vol: number): void {
@@ -87,17 +119,14 @@ class SoundEngine {
     if (this.customAudio) {
       this.customAudio.volume = this.volume;
     }
-  }
-
-  public getVolume(): number {
-    return this.volume;
+    this.notifyState();
   }
 
   private playTone(
     freq: number,
     duration: number,
     type: OscillatorType = 'sine',
-    gainVal = 0.25,
+    gainVal = 0.28,
     delay = 0
   ): void {
     const ctx = this.ensureContext();
@@ -116,7 +145,7 @@ class SoundEngine {
     osc.stop(now + duration + 0.02);
   }
 
-  private playChord(freqs: number[], duration: number, gainVal = 0.08): void {
+  private playChord(freqs: number[], duration: number, gainVal = 0.11): void {
     freqs.forEach((f) => this.playTone(f, duration, 'triangle', gainVal));
   }
 
@@ -129,9 +158,9 @@ class SoundEngine {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(150, now);
+      osc.frequency.setValueAtTime(155, now);
       osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
-      g.gain.setValueAtTime(0.42, now);
+      g.gain.setValueAtTime(0.45, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.connect(g);
       g.connect(this.masterGain);
@@ -143,7 +172,7 @@ class SoundEngine {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(240, now);
       osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
-      g.gain.setValueAtTime(0.22, now);
+      g.gain.setValueAtTime(0.24, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
       osc.connect(g);
       g.connect(this.masterGain);
@@ -154,7 +183,7 @@ class SoundEngine {
       const g = ctx.createGain();
       osc.type = 'square';
       osc.frequency.setValueAtTime(1200, now);
-      g.gain.setValueAtTime(0.06, now);
+      g.gain.setValueAtTime(0.07, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
       osc.connect(g);
       g.connect(this.masterGain);
@@ -180,6 +209,7 @@ class SoundEngine {
         .play()
         .then(() => {
           this.customAudio = audio;
+          this.notifyState();
         })
         .catch(() => {
           this.startSequencer(type, fast);
@@ -193,6 +223,7 @@ class SoundEngine {
   private startSequencer(type: Exclude<BgmType, null>, fast: boolean): void {
     if (this.bgmTimer) clearInterval(this.bgmTimer);
     this.ensureContext();
+    this.notifyState();
 
     // Lobby: 4-bar upbeat C - G - Am - F progression (32 eighth-note steps)
     const intervalMs = type === 'lobby' ? 210 : fast ? 185 : 230;
@@ -220,33 +251,34 @@ class SoundEngine {
 
     this.bgmTimer = setInterval(() => {
       if (this.muted || this.currentBgm !== type) return;
+      if (!this.ctx || this.ctx.state !== 'running') return;
 
       if (type === 'lobby') {
         const idx = this.step % 32;
         if (idx % 8 === 0 && lobbyChords[idx]) {
-          this.playChord(lobbyChords[idx], 0.9, 0.08);
+          this.playChord(lobbyChords[idx], 0.9, 0.11);
         }
         if (idx % 4 === 0) this.playDrum('kick');
         else if (idx % 4 === 2) this.playDrum('snare');
         else this.playDrum('hihat');
 
         const bass = lobbyBass[idx];
-        if (bass > 0) this.playTone(bass, 0.18, 'triangle', 0.24);
+        if (bass > 0) this.playTone(bass, 0.18, 'triangle', 0.28);
 
         const lead = lobbyLead[idx];
-        if (lead > 0) this.playTone(lead, 0.16, 'sine', 0.16);
+        if (lead > 0) this.playTone(lead, 0.16, 'sine', 0.2);
       } else {
         const idx = this.step % 8;
         if (idx % 2 === 0) this.playDrum('kick');
         else this.playDrum('hihat');
 
         const tickFreq = idx % 2 === 0 ? 880 : 660;
-        this.playTone(tickFreq, 0.06, 'triangle', 0.12);
+        this.playTone(tickFreq, 0.06, 'triangle', 0.15);
 
         const bass = quizBass[idx];
-        if (bass > 0) this.playTone(bass, 0.16, 'sawtooth', 0.11);
+        if (bass > 0) this.playTone(bass, 0.16, 'sawtooth', 0.14);
 
-        this.playTone(quizArp[idx], 0.12, 'sine', 0.11);
+        this.playTone(quizArp[idx], 0.12, 'sine', 0.14);
       }
 
       this.step += 1;
@@ -263,24 +295,25 @@ class SoundEngine {
       this.customAudio.pause();
       this.customAudio = null;
     }
+    this.notifyState();
   }
 
   public playSfx(sfx: SfxType): void {
     if (this.muted) return;
     switch (sfx) {
       case 'playerJoin':
-        this.playTone(523.25, 0.09, 'sine', 0.2, 0);
-        this.playTone(659.25, 0.12, 'sine', 0.2, 0.07);
+        this.playTone(523.25, 0.09, 'sine', 0.22, 0);
+        this.playTone(659.25, 0.12, 'sine', 0.22, 0.07);
         break;
       case 'countdownBeep':
-        this.playTone(880, 0.12, 'sine', 0.25, 0);
+        this.playTone(880, 0.12, 'sine', 0.26, 0);
         break;
       case 'optionClick':
-        this.playTone(440, 0.06, 'triangle', 0.2, 0);
+        this.playTone(440, 0.06, 'triangle', 0.22, 0);
         break;
       case 'correctFanfare':
-        this.playTone(523.25, 0.12, 'triangle', 0.24, 0);
-        this.playTone(659.25, 0.12, 'triangle', 0.24, 0.1);
+        this.playTone(523.25, 0.12, 'triangle', 0.25, 0);
+        this.playTone(659.25, 0.12, 'triangle', 0.25, 0.1);
         this.playTone(783.99, 0.25, 'triangle', 0.28, 0.2);
         break;
       case 'wrongBuzzer':

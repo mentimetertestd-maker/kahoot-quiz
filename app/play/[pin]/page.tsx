@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, XCircle, Clock, Trophy, Loader2, Flame, Dices } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Trophy, Loader2, Flame, Dices, Volume2, VolumeX } from 'lucide-react';
 import { AnimalAvatar, getAnimalMeta, getRandomAnimalId } from '@/components/AnimalAvatar';
 import { createQuizChannel, QuizRealtimeClient } from '@/lib/realtime';
 import { soundEngine } from '@/lib/soundEngine';
@@ -51,6 +51,8 @@ function PlayerGameContent() {
   const [textInput, setTextInput] = useState('');
   const [timeLeft, setTimeLeft] = useState(0);
   const [kicked, setKicked] = useState(false);
+  const [bgmMuted, setBgmMuted] = useState(false);
+  const [bgmSuspended, setBgmSuspended] = useState(true);
   const channelRef = useRef<QuizRealtimeClient | null>(null);
 
   useEffect(() => {
@@ -96,11 +98,40 @@ function PlayerGameContent() {
       payload: { participantId },
     });
 
+    const unsubAudio = soundEngine.subscribe((s) => {
+      setBgmMuted(s.muted);
+      setBgmSuspended(s.suspended);
+    });
+    const unlock = () => {
+      soundEngine.resume();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+
     return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      unsubAudio();
       unsub();
       ch.close();
+      soundEngine.stopBgm();
     };
   }, [pin, participantId, nickname]);
+
+  // Sync BGM with current game status
+  useEffect(() => {
+    const st = gameState?.status ?? 'lobby';
+    if (st === 'lobby') {
+      soundEngine.startBgm('lobby');
+    } else if (st === 'question') {
+      soundEngine.startBgm('quiz', timeLeft <= 5 && timeLeft > 0);
+    } else if (st === 'finished') {
+      soundEngine.stopBgm();
+      soundEngine.playSfx('podiumFanfare');
+    } else {
+      soundEngine.stopBgm();
+    }
+  }, [gameState?.status, timeLeft]);
 
   // Synced countdown timer
   useEffect(() => {
@@ -180,12 +211,38 @@ function PlayerGameContent() {
 
   return (
     <div className="min-h-screen bg-[#46178F] text-white flex flex-col">
-      <header className="flex items-center justify-between bg-black/25 px-4 py-3 text-sm font-bold">
+      <header className="flex items-center justify-between bg-black/25 px-4 py-3 text-sm font-bold gap-2">
         <span>PIN: {pin}</span>
-        <span className="inline-flex items-center gap-2 rounded-full bg-white/15 pl-1.5 pr-3 py-1">
-          <AnimalAvatar id={avatar} size={24} />
-          {nickname}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const active = gameState?.status === 'question' ? 'quiz' : 'lobby';
+              soundEngine.toggleBgm(active, timeLeft <= 5 && timeLeft > 0);
+            }}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-black transition cursor-pointer ${
+              bgmMuted || bgmSuspended
+                ? 'bg-amber-400 text-slate-900 animate-pulse'
+                : 'bg-[#26890C] text-white'
+            }`}
+          >
+            {bgmMuted || bgmSuspended ? (
+              <>
+                <VolumeX className="h-3.5 w-3.5" />
+                <span>BGM 켜기</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="h-3.5 w-3.5" />
+                <span>BGM 재생 중</span>
+              </>
+            )}
+          </button>
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/15 pl-1.5 pr-3 py-1">
+            <AnimalAvatar id={avatar} size={24} />
+            {nickname}
+          </span>
+        </div>
       </header>
 
       <main className="flex-1 flex flex-col p-4">

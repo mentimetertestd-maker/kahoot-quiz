@@ -58,7 +58,7 @@ function HostGameContent() {
   const [mode, setMode] = useState<'supabase' | 'local'>('local');
   const [locked, setLocked] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [volume, setVolume] = useState(0.65);
+  const [volume, setVolume] = useState(0.75);
   const [audioBlocked, setAudioBlocked] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -235,11 +235,21 @@ function HostGameContent() {
       }
     });
 
-    const unsubAudio = soundEngine.onStateChange((suspended) => {
-      setAudioBlocked(suspended);
+    const unsubAudio = soundEngine.subscribe((s) => {
+      setMuted(s.muted);
+      setAudioBlocked(s.suspended);
+      setVolume(s.volume);
     });
 
+    const unlock = () => {
+      soundEngine.resume();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+
     return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
       unsubAudio();
       unsubEvent();
       ch.close();
@@ -271,11 +281,9 @@ function HostGameContent() {
     }
   }, [status, timeLeft]);
 
-  const toggleMute = () => {
-    soundEngine.resume();
-    const next = !muted;
-    setMuted(next);
-    soundEngine.setMuted(next);
+  const toggleBgm = () => {
+    const active = status === 'question' ? 'quiz' : 'lobby';
+    soundEngine.toggleBgm(active, timeLeft <= 5 && timeLeft > 0);
   };
 
   const handleVolumeChange = (val: number) => {
@@ -370,10 +378,28 @@ function HostGameContent() {
             <span className="text-xs uppercase tracking-wider text-white/70">Game PIN</span>
             <p className="text-xl font-black tracking-widest">{pin}</p>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 rounded-full bg-white/15 px-3 py-1">
-              <button onClick={toggleMute} className="cursor-pointer" title={muted ? '음소거 해제' : '음소거'}>
-                {muted ? <VolumeX className="h-4 w-4 text-red-300" /> : <Volume2 className="h-4 w-4" />}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 rounded-full bg-white/15 px-2.5 py-1">
+              <button
+                onClick={toggleBgm}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-black transition cursor-pointer ${
+                  muted || audioBlocked
+                    ? 'bg-amber-400 text-slate-900 animate-pulse'
+                    : 'bg-[#26890C] text-white'
+                }`}
+                title="BGM 켜기/끄기"
+              >
+                {muted || audioBlocked ? (
+                  <>
+                    <VolumeX className="h-3.5 w-3.5" />
+                    <span>BGM 켜기</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="h-3.5 w-3.5" />
+                    <span>BGM 재생 중</span>
+                  </>
+                )}
               </button>
               <input
                 type="range"
@@ -382,7 +408,8 @@ function HostGameContent() {
                 step={0.05}
                 value={muted ? 0 : volume}
                 onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                className="w-16 accent-white cursor-pointer"
+                className="hidden sm:block w-16 accent-white cursor-pointer"
+                aria-label="BGM 볼륨"
               />
             </div>
             <Link
